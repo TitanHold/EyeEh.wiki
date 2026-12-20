@@ -652,3 +652,17 @@ stateDiagram-v2
 - **Non-Affiliation (`E10`):** Explicit notice stating EyeEh is an independent aggregator operated by TitanHold, all trademarks belong to their respective owners, no vendor logos are redistributed, and `official_link_only` vendors are never probed.
 - **Privacy (`E9`):** Cookieless Cloudflare Web Analytics (`auto_install: false` site, zero tracking cookies, zero personal data collected); external status links use `rel="noopener noreferrer"` and `Referrer-Policy: no-referrer`.
 - **Contact (`E10`):** Security and operational inquiries via `security@titanhold.ca` or `+1 (437) 332-1211` (Telegram `TitanHoldCA` / Signal).
+
+## Schema v3 Delta (Direct Platform Probes & Network Metadata)
+
+Starting in `schema_version: 3`, every service object in `/v1/status.json`, `/v1/catalog.json`, and `site/assets/data/catalog-fallback.json` includes:
+
+- `adapter`: `"platform_probe"` or `"official_link_only"` (replaces `statuspage_v2`, `rss_atom`, and `custom_json`)
+- `probe_endpoint`: HTTPS URL of the direct platform/API/OIDC/gateway probe (`null` for `official_link_only`)
+- `probe_type`: `"oidc_discovery" | "api_health" | "api_auth_gateway" | "service_ping" | "auth_portal" | null`
+- `probe_docs_url`: Official vendor documentation URL for the probed endpoint (`null` if none)
+- `latency_ms` / `http_status` (on `/v1/status.json` only): Last observed round-trip latency in ms and HTTP status code from `service_state.last_latency_ms` and `service_state.last_http_status`
+- `network`: `{ service_hosts[], asns[{ asn, holder, role }], ip_ranges_url, ip_ranges_docs_url, observed_prefixes[], authoritative_ns[], dns_cert_targets[], bgp_monitor_ready }`
+- Internal fields stripped from all public artifacts: `shard`, `allowed_hosts`, `probe_config`, `notes`.
+
+All `39` R2 object keys and RFC 9111 `Cache-Control` headers remain unchanged. The Zero-XSS dashboard displays probe host/HTTP/latency + ASN chips on cards, allows searching by ASN (`AS812` / `812`), prefix, or hostname, and renders a dedicated **Network, BGP & DNS Metadata** section inside the native `<dialog>` service detail drawer.

@@ -213,3 +213,16 @@ Wave 1 established verified upstream sources and private-only Cloudflare storage
 | `AUDIT-06` | `titanhold.ca` `ceh_*` coexistence (`ceh_waf_5`, `intake`, `ops`, `mta-sts`, `ceh_cfg_1..2`, `ceh_hdr_2` ordering) | **GO** (`B3.3`, `N1`–`N2` verified) | `[ ] Pending (429 reset ~82h42m)` |
 | `AUDIT-07` | Zero-XSS, `object-src 'none'`, `E6` URL/port checks, `E10`–`E12` hygiene, zero UUIDs/32-hex, escaped currency | **GO** (`B2.3`, `N3`, `N5` verified) | `[ ] Pending (429 reset ~82h42m)` |
 | `AUDIT-08` | Wiki completeness (9 files, 6 deep pages `>= 100` lines, 33 slugs) & cross-doc schema consistency | **GO** (`B3.1`–`B3.4` verified) | `[ ] Pending (429 reset ~82h42m)` |
+
+## ADR-011 — Schema v3 Direct Platform/API Probes & Network Metadata (2026-12-20)
+
+- **Status:** Accepted & Implemented
+- **Context:** Externally hosted vendor status pages (e.g., Statuspage v2) and marketing homepages frequently remain `200 OK` / `"All Systems Operational"` during real API, identity, or payment-rail outages. Operators also need ASN, CIDR prefix, IP-range feed, authoritative DNS, and TLS target metadata for future BGP/route and DNS/cert monitoring.
+- **Decision:**
+  1. Replace `statuspage_v2`, `rss_atom`, and `custom_json` polling with a single unified `platform_probe` adapter (`src/adapters/platform-probe.ts`) targeting publicly documented platform, API, OIDC discovery, or auth-gated gateway endpoints (`32` probed services across `3` shards of `11`; `rogers` `AS812` kept honest `official_link_only` and BGP-monitor ready).
+  2. Retain `official_status_url` on every service strictly as a visitor link; forbid status-page hosts and bare `www.` homepages in `probe_config.url` via `src/catalog.ts` and `scripts/verify_repo.py`.
+  3. Require structured vendor `Content-Type` or body assertions whenever `expect_status` accepts `401` or `403`, so generic CDN WAF HTML `403` blocks fail loudly instead of passing falsely.
+  4. Apply a flap-resistant ladder (`429` backs off without outage; `1st` failure = `degraded`; `2nd+` = `partial_outage` or `major_outage` with deterministic EyeEh-observed incident; recovery auto-resolves).
+  5. Add additive D1 migration `migrations/d1/0002_probe_metrics.sql` (`last_latency_ms`, `last_http_status`), bump JSON schemas to `schema_version: 3`, and expose full `network` metadata (`service_hosts`, `asns`, `ip_ranges_url`, `ip_ranges_docs_url`, `observed_prefixes`, `authoritative_ns`, `dns_cert_targets`, `bgp_monitor_ready`) in `/v1/status.json`, `/v1/catalog.json`, `site/assets/data/catalog-fallback.json`, and the Zero-XSS service detail drawer.
+  6. Keep all `39` R2 artifact paths and RFC 9111 `Cache-Control` headers unchanged so zero `titanhold.ca` WAF, cache, or redirect ruleset changes are required.
+- **Consequences:** Real platform availability and latency are measured directly across Canadian business dependencies; `rogers` avoids misleading Akamai-edge portal probes; all `33` services are ready for future BGP/route and DNS/cert monitoring overlays.
