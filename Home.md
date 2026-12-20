@@ -40,8 +40,8 @@ flowchart TB
 - [UI and Data Contracts](UI-and-Data-Contracts) — Canonical status enum, JSON/Atom/SVG schemas, WCAG 2.2 AA Zero-XSS dashboard specification
 - [Security and Edge Hardening](Security-and-Edge-Hardening) — `titanhold.ca` `ceh_*` coexistence, 39-path WAF shield, threat matrix, Zero-XSS pipeline
 - [Canadian Service Catalog](Canadian-Service-Catalog) — All 33 services (`schema_version: 2`), 3-shard schedule, Canadian region filters, Wave 1 probes
-- [Implementation Roadmap and Runbook](Implementation-Roadmap-and-Runbook) — Wave 1–4 execution runbook, rollback procedure, and live verification
-- [Architecture Decision Records and Audits](Architecture-Decision-Records-and-Audits) — `ADR-001`–`ADR-010`, Multi-Gemini consensus, Wave 1 audit, `Gemini Neon (High)` Round-1 audit, and pending cross-family Opus slot
+- [Implementation Roadmap and Runbook](Implementation-Roadmap-and-Runbook) — Waves 1–3 completed (private poller + static Pages live), Wave 4 cutover script (`scripts/wave4_cutover.sh`), rollback, and live verification (`scripts/verify_live.py`)
+- [Architecture Decision Records and Audits](Architecture-Decision-Records-and-Audits) — `ADR-001`–`ADR-010`, Multi-Gemini consensus, Wave 1 audit, Round-1 & Waves 2–4 `Gemini Neon (High)` `GO` audits, and pending cross-family Opus slot
 
 ## Security Disclosure
 

@@ -7,7 +7,8 @@ flowchart LR
   Plan["Multi-Gemini Panel (Carbon / Neon / Helium / Hydrogen)"] --> ADRs["ADR-001 to ADR-010 (E1-E12)"]
   ADRs --> Wave1["Wave 1: Live Feed Probes + Private D1/R2"]
   Wave1 --> Audit["Round-1 Audit: Gemini Neon (High) / Opus Pending"]
-  Audit --> Wave2["Waves 2-4: Poller, Static UI, Edge Cutover"]
+  Audit --> Wave2["Waves 2-3 Live (Done) + Code Audit GO"]
+  Wave2 --> Wave4["Wave 4: titanhold.ca Cutover (Ready)"]
 ```
 
 ---
@@ -186,6 +187,12 @@ Wave 1 established verified upstream sources and private-only Cloudflare storage
 
 - **Round-1 Reviewer:** `Gemini Neon (High)` (`opus-verifier` role — **same-family adversarial verifier**, NOT cross-family Claude Opus). Cross-family `Claude Opus 5.5 (High)` was unavailable due to `RESOURCE_EXHAUSTED (429): Third-party quota reached` (reset window `~82h42m`).
 - **Initial Round-1 Findings (`#12`) -> Re-Verification Verdict (`#22`):** **`GO`** — all blockers (`B1`–`B3`) and minor notes (`N1`–`N5`) verified remediated; offline checks passed (`verify_repo.py --check-wiki .wiki-work` exit `0`, `17/17` unit tests OK under both normal and `python -O`, `ceh_*` Wirefilter lengths and R2 Class B DDoS math verified accurate against `cloudflare-edge-hardening` primary code).
+- **Waves 2–4 Implementation Adversarial Audit (`code-verifier`, `Gemini Neon (High)`, `#35` -> `#45`):** **`VERDICT: GO`** — fixed `B1`–`B3` and `N1`–`N5` before private deployment:
+  - `B1` (Zombie incidents): Added `incidents_authoritative?: boolean` on `PollResult` (`src/types.ts`, `src/adapters/*`) and index-backed auto-resolution `UPDATE incidents` in `src/d1-ledger.ts` (preserving open rows on `304`/failure/`incidents_authoritative: false` and `rss_atom` 24h window).
+  - `B2` & `N1` (D1 read budget & midnight rollup): Gated `pruneRetentionTick()` behind `isTopOfHour`, bumped `EST_TICK_READS` to `600`, and refreshed yesterday's `daily_rollups` at `00:00–00:01 UTC`.
+  - `B3` & `N4` (Edge ops): Updated `scripts/wave4_cutover.sh` to verified `cf 1.2.0` positional `<phase>`, `--zone`, `-q`, `--body "$(cat "$file")"`, `--validate-only`, and account-scope `CLOUDFLARE_ACCOUNT_ID`; fixed `scripts/render_edge_rules.py` unwrapped `and not (...)` and parenthesized `not (http.host in {...})` parsing.
+  - `N2`, `N3`, & `N5` (Frontend): Normalized `incident_id || id` and `slug || service_slug`, wired `#kpi-ca-incidents` to `summary.ca_impacted_incidents`, preserved `no_data` sparkline styling (`--spark-empty`), and added `loading="lazy"` on `#badge-preview-img`.
+  - **Checks:** `bun test` (`37/37`), `python scripts/verify_repo.py` (OK), `python -m unittest` & `python -O -m unittest` (`27/27` each), `wrangler deploy --dry-run --config wrangler.deploy.jsonc` (`132.22 KiB` / gzip `27.30 KiB`).
 - **Round-1 Findings Verified Remediated:**
   - `B1` (`arch-designer`): Fixed `hourly_rollups` daily pruning leak (multi-tick `LIMIT 250` drain until `meta.changes < 250`), `/v1/status.json` `bars_24h` `rows_read` reuse (`15m` shared scan), default hourly `daily_rollups` aggregation, and complete D1 `rows_written` math with `2x` index bounds.
   - `B2` (`integrator-ci`): Added `git ls-files -- wrangler.deploy.jsonc` untracked check, tightened `S_MAXAGE_RE` (`\bs-maxage=\d+`) across `AGENTS.md`/`src/**`/wiki `.md`, rejected non-443 ports & URL credentials in `_validate_https_url()`, and rejected raw 32-hex IDs (`HEX32_RE`).
