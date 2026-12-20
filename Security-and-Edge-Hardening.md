@@ -1,6 +1,6 @@
 # Security and Edge Hardening
 
-This document defines the threat model, primary-code-verified `titanhold.ca` edge-coexistence blueprint, exact Wirefilter expressions, measured character budgets, upstream quarantine controls (`E6`), Zero-XSS pipeline (`E7`), and supply-chain hygiene (`E10`–`E12`) for **EyeEh** (`https://eyeeh.titanhold.ca` and `https://eyeeh-data.titanhold.ca`).
+This document defines the threat model, primary-code-verified `titanhold.ca` edge-coexistence blueprint, exact Wirefilter expressions, measured character budgets, upstream quarantine controls (`E6`), Zero-XSS pipeline (`E7`), and supply-chain hygiene (`E10`–`E12`) for **EyeEh** (`https://eyeeh.ca` and `https://data.eyeeh.ca`).
 
 > [!IMPORTANT]
 > **Related Docs:** [Home](Home) · [Architecture & Quota Design](Architecture-and-Quota-Design) · [UI & Data Contracts](UI-and-Data-Contracts) · [Canadian Service Catalog](Canadian-Service-Catalog) · [Implementation Roadmap & Runbook](Implementation-Roadmap-and-Runbook) · [ADRs & Audits](Architecture-Decision-Records-and-Audits)
@@ -13,15 +13,15 @@ EyeEh is designed and operated to survive adversarial internet traffic at \$0/mo
 
 | Threat Vector | Blast Radius / Abuse Goal | Primary Controls | Residual Risk & Backstop |
 | :--- | :--- | :--- | :--- |
-| **Query-string cache busting** (`GET /v1/status.json?r=1..N`) | Bypass CDN cache, inflate R2 Class B reads past `10M/month` (\$0.36/M overage) | `http_request_transform` strips `uri.query` on `eyeeh-data.titanhold.ca`; Cache Rule sets `cache: true`, Ignore Query String, and `edge_ttl.mode: "respect_origin"` (`E4`) | \$1 Cloudflare account billing alert; Smart Tiered Cache collapses PoP misses |
+| **Query-string cache busting** (`GET /v1/status.json?r=1..N`) | Bypass CDN cache, inflate R2 Class B reads past `10M/month` (\$0.36/M overage) | `http_request_transform` strips `uri.query` on `data.eyeeh.ca`; Cache Rule sets `cache: true`, Ignore Query String, and `edge_ttl.mode: "respect_origin"` (`E4`) | \$1 Cloudflare account billing alert; Smart Tiered Cache collapses PoP misses |
 | **Random-path `404` flooding** (`GET /<random-hex>`) | Every unknown key triggers an uncached R2 Class B `HEAD`/`GET` lookup, exhausting `10M/month` | Exact **39-path allowlist** + `GET`/`HEAD` lock in `ceh_waf_1` (`403` at WAF Phase 1, `0` R2 reads) (`E4`) | If `ceh_waf_1` nears `4,096` chars later, shift allowlist to Single Redirect fallback (§3.3) |
 | **Shared-account D1 / Worker / Cron starvation** | Runaway poller consumes `100K/day` D1 writes or `5M/day` reads, starving `titanhold-intel` / `titanhold-agent-intake` | Public reads hit **0** Workers (`E1`); `1` Cron (`*/2 * * * *`, account `4/5`) (`E2`); coalesced D1 schema + `quota_ledger` `CHECK` constraints (`d1_writes <= 25,000`, `d1_reads <= 500,000`, `r2_class_a <= 5,000`) (`E5`) | TypeScript verifies `meta.rows_written > 0`; circuit breaker skips writes until next UTC day |
 | **Upstream SSRF & redirect hijacking** | Compromised vendor feed redirects poller to RFC 1918, link-local, ULA, metadata IP, or arbitrary external host | Static HTTPS port-443 `allowed_hosts` per service; reject IP literals & private ranges; `redirect: "manual"`, max `1` allowlisted HTTPS hop; zero auth/cookie headers (`E6`) | DNS rebinding mitigated by Cloudflare Workers egress isolation + strict host allowlist |
 | **`128 MB` / `10 ms` XML & JSON memory/CPU bombs** | Billion-laughs DTD expansion, giant history JSON (`> 300 KB`), or stalled HTTP bodies crash the isolate | Smallest official endpoints (`status.json` + `incidents/unresolved.json`, Google Atom `8–37 KB`); `<= 512 KB` streaming cap; `AbortSignal.timeout(4000)`; mandatory `await res.body?.cancel()`; linear non-DTD XML token parser capped at `20` entries (`E3`, `E6`) | `4` concurrent fetch cap keeps isolate peak RAM far under `128 MB` |
 | **Stored XSS via hostile vendor payloads** | `<script>`, `javascript:` links, SVG event handlers, or raw `CDATA` execute in visitor browsers | HTML stripped at ingestion (`title <= 160`, `summary <= 400`); incident URLs validated against `https://` + `allowed_hosts`; Atom `<summary type="text">`; hardcoded-name SVGs; DOM `textContent` / `createElement` only (`E7`) | `site/_headers` CSP + `ceh_hdr_2` `Content-Security-Policy: default-src 'none'; sandbox` |
-| **R2 CORS cache-poisoning race** | Dynamic `Origin` header caches headerless or wrong-origin response for `60s`–`300s`, breaking `fetch()` or embeds | **No `Vary: Origin`**; unconditional `ceh_hdr_2` sets `Access-Control-Allow-Origin: *` and `Cross-Origin-Resource-Policy: cross-origin` post-cache on `eyeeh-data.titanhold.ca` (`E8`) | Simple `GET`/`HEAD` only; zero credentials or CORS preflight `OPTIONS` |
+| **R2 CORS cache-poisoning race** | Dynamic `Origin` header caches headerless or wrong-origin response for `60s`–`300s`, breaking `fetch()` or embeds | **No `Vary: Origin`**; unconditional `ceh_hdr_2` sets `Access-Control-Allow-Origin: *` and `Cross-Origin-Resource-Policy: cross-origin` post-cache on `data.eyeeh.ca` (`E8`) | Simple `GET`/`HEAD` only; zero credentials or CORS preflight `OPTIONS` |
 | **`titanhold.ca` ruleset clobbering** | Full-phase `PUT` silently deletes `ceh_waf_5` (`agy-ssh.titanhold.ca`), `intake`/`ops`/`mta-sts` clauses, `ceh_hdr_2`, or `ceh_cfg_1..2` | Live `~/backups/` (`chmod 600`) + immediate rollback `--validate-only`; scoped single-zone config; live-`ceh_` subset check; native `cf 1.1.0` OAuth `--validate-only` + `replace` (`E8`) | 2-minute restore from stripped `*-rollback.json` files (see [Implementation Roadmap & Runbook §4.6](Implementation-Roadmap-and-Runbook)) |
-| **Free-plan Bot Fight Mode interaction** | Inline JS detection breaks strict CSP on `eyeeh.titanhold.ca`; non-skippable JS challenges could affect RSS/Camo on `eyeeh-data.titanhold.ca` | `site/_headers` keeps `'unsafe-inline'` in `script-src` only for Bot Fight Mode; `ceh_waf_2..4` add `eyeeh-data.titanhold.ca` to `skip_hosts` (`E8`, `E9`) | Empirical Wave 4 probe with RSS, `curl`, and GitHub Camo User-Agents (§4) |
+| **Free-plan Bot Fight Mode interaction** | Inline JS detection breaks strict CSP on `eyeeh.ca`; non-skippable JS challenges could affect RSS/Camo on `data.eyeeh.ca` | `site/_headers` keeps `'unsafe-inline'` in `script-src` only for Bot Fight Mode; `ceh_waf_2..4` add `data.eyeeh.ca` to `skip_hosts` (`E8`, `E9`) | Empirical Wave 4 probe with RSS, `curl`, and GitHub Camo User-Agents (§4) |
 | **Supply-chain & secret/ID leakage** | Compromised npm postinstall script, committed D1 UUID / account ID, or leaked Cloudflare token | `"dependencies": {}`, `"allowScripts": ["workerd", "esbuild"]`, `gh api advisories` pre-check, route-less poller with zero API tokens (`E2`), placeholder `wrangler.jsonc`, `verify_repo.py` UUID/hygiene scan (`E11`) | Gitignored `wrangler.deploy.jsonc`; `64`-char SHA-256 Git + pinned `actions/checkout@v7` |
 
 ---
@@ -35,11 +35,11 @@ EyeEh shares the `titanhold.ca` Free-plan zone, which already uses all **5 of 5*
 ```mermaid
 flowchart TB
     CLIENT["Client / Browser / RSS / GitHub Camo"] --> EDGE{"Cloudflare Edge (titanhold.ca)"}
-    EDGE -->|"Host: eyeeh.titanhold.ca"| PAGES_WAF["ceh_waf_1..4 + ceh_cfg_1 (disable_rum: true)"]
+    EDGE -->|"Host: eyeeh.ca"| PAGES_WAF["ceh_waf_1..4 + ceh_cfg_1 (disable_rum: true)"]
     PAGES_WAF --> PAGES["Cloudflare Pages 'eyeeh' (pure-static site/)"]
     PAGES --> SITE_HDR["site/_headers CSP + COOP + CORP: same-site"]
 
-    EDGE -->|"Host: eyeeh-data.titanhold.ca"| WAF1["Phase 1: ceh_waf_1 (GET/HEAD + 39-path block -> 403)"]
+    EDGE -->|"Host: data.eyeeh.ca"| WAF1["Phase 1: ceh_waf_1 (GET/HEAD + 39-path block -> 403)"]
     WAF1 -->|"Allowed path"| WAF24["ceh_waf_2..4 (skip_hosts exempts eyeeh-data)"]
     WAF24 --> RW["http_request_transform (strip uri.query -> '')"]
     RW --> CACHE["http_request_cache_settings (Ignore QS, respect_origin)"]
@@ -76,7 +76,7 @@ Direct inspection of `scripts/build_blocklist.py`, `scripts/sync_cloudflare.py`,
 | `ceh_cfg_1` | `expression: "true"`, `disable_rum: true` (must precede `ceh_cfg_2`) |
 | `http_ratelimit` | Single Free-plan zone rate-limit rule retained untouched |
 | Zone TLS / HTTP settings | `min_tls_version: "1.3"`, `tls_1_3: "zrt"`, `http3: "on"`, `ech: "on"`, `0rtt: "on"`, `always_use_https: "on"`, HSTS preload (`allow_zaraz_post: false`) |
-| R2 Custom Domain `eyeeh-data.titanhold.ca` | `r2.dev` disabled, `minTLS: "1.3"`, Smart Tiered Cache ON; **note:** R2 custom domains serve HTTP/1.1 & HTTP/2 only (`alpn="h2"`) and do **not** inherit zone `http3: "on"` |
+| R2 Custom Domain `data.eyeeh.ca` | `r2.dev` disabled, `minTLS: "1.3"`, Smart Tiered Cache ON; **note:** R2 custom domains serve HTTP/1.1 & HTTP/2 only (`alpn="h2"`) and do **not** inherit zone `http3: "on"` |
 
 ---
 
@@ -98,9 +98,9 @@ All lengths below were measured directly by importing `scripts/verify_repo.py` (
 | `build_r1()` `or` EyeEh 39-path (`+6` wrap) | `2,932` chars | `+1,005` | `1,164` | Without `intake`/`ops` host clauses |
 | `build_r1()` + est. `intake`(`268`) + `ops`(`171`) + EyeEh 39-path | **`3,369` chars** | `+1,442` | **`727`** | Primary design — fits cleanly with `727` chars spare |
 | `build_r1()` + est. `intake`(`268`) + `ops`(`171`) + `GET`/`HEAD`(`88`) | **`2,458` chars** | `+531` | **`1,638`** | Fallback design if future subdomains consume `> 727` chars |
-| `ceh_waf_2` (`4` -> `5` `skip_hosts`) | `537` -> `563` chars | **`+26` chars** | `3,533` | Adds `"eyeeh-data.titanhold.ca"` |
+| `ceh_waf_2` (`4` -> `5` `skip_hosts`) | `537` -> `563` chars | **`+26` chars** | `3,533` | Adds `"data.eyeeh.ca"` |
 | `ceh_waf_3` overhead at bare `3,600` cap | `4,027` -> **`4,053` chars** | **`+26` chars** | **`43` chars** | `+427` (4 hosts) / `+453` (5 hosts) — apply `RULE3_MAX_CHARS = 3946` patch before adding any more `skip_hosts` or `exempt_paths`! |
-| `ceh_waf_4` (`4` -> `5` `skip_hosts`) | `948` -> `974` chars | **`+26` chars** | `3,122` | Adds `"eyeeh-data.titanhold.ca"` |
+| `ceh_waf_4` (`4` -> `5` `skip_hosts`) | `948` -> `974` chars | **`+26` chars** | `3,122` | Adds `"data.eyeeh.ca"` |
 
 > [!WARNING]
 > **Check actual live `ceh_waf_1` length in Wave 4:** The `intake` (`268` chars) and `ops` (`171` chars) figures above are representative estimates modeled on `TitanHold-Intel/AGENTS.md` and `cloudflare-sites-and-edge/SKILL.md`. Always assert `len(rules[i]["expression"]) < 4096` against the **live backup** from `~/backups/titanhold-waf-backup.json` before submitting `--validate-only`.
@@ -108,7 +108,7 @@ All lengths below were measured directly by importing `scripts/verify_repo.py` (
 ### 3.2 `ceh_waf_1` — Primary 39-Path + `GET`/`HEAD` Lock (`999` chars)
 
 ```text
-(http.host eq "eyeeh-data.titanhold.ca" and (not (http.request.method in {"GET" "HEAD"}) or not (http.request.uri.path in {"/v1/status.json" "/v1/history-24h.json" "/v1/history-90d.json" "/v1/incidents.json" "/v1/catalog.json" "/feed.xml" "/badges/microsoft-365.svg" "/badges/microsoft-azure.svg" "/badges/google-workspace.svg" "/badges/google-cloud.svg" "/badges/aws.svg" "/badges/cloudflare.svg" "/badges/github.svg" "/badges/slack.svg" "/badges/zoom.svg" "/badges/atlassian.svg" "/badges/1password.svg" "/badges/okta.svg" "/badges/cisco-duo.svg" "/badges/ubiquiti.svg" "/badges/synology.svg" "/badges/ring.svg" "/badges/cisco-meraki.svg" "/badges/clover.svg" "/badges/shopify.svg" "/badges/square.svg" "/badges/stripe.svg" "/badges/moneris.svg" "/badges/interac.svg" "/badges/intuit-quickbooks.svg" "/badges/xero.svg" "/badges/wagepoint.svg" "/badges/dayforce.svg" "/badges/rogers.svg" "/badges/bell.svg" "/badges/telus.svg" "/badges/canada-post.svg" "/badges/purolator.svg" "/badges/cra.svg"})))
+(http.host eq "data.eyeeh.ca" and (not (http.request.method in {"GET" "HEAD"}) or not (http.request.uri.path in {"/v1/status.json" "/v1/history-24h.json" "/v1/history-90d.json" "/v1/incidents.json" "/v1/catalog.json" "/feed.xml" "/badges/microsoft-365.svg" "/badges/microsoft-azure.svg" "/badges/google-workspace.svg" "/badges/google-cloud.svg" "/badges/aws.svg" "/badges/cloudflare.svg" "/badges/github.svg" "/badges/slack.svg" "/badges/zoom.svg" "/badges/atlassian.svg" "/badges/1password.svg" "/badges/okta.svg" "/badges/cisco-duo.svg" "/badges/ubiquiti.svg" "/badges/synology.svg" "/badges/ring.svg" "/badges/cisco-meraki.svg" "/badges/clover.svg" "/badges/shopify.svg" "/badges/square.svg" "/badges/stripe.svg" "/badges/moneris.svg" "/badges/interac.svg" "/badges/intuit-quickbooks.svg" "/badges/xero.svg" "/badges/wagepoint.svg" "/badges/dayforce.svg" "/badges/rogers.svg" "/badges/bell.svg" "/badges/telus.svg" "/badges/canada-post.svg" "/badges/purolator.svg" "/badges/cra.svg"})))
 ```
 
 Action: `block` (`403 Forbidden`, `0` R2 Class B reads). Combine with the base `build_r1()` expression via `or` (`(base_r1 or eyeeh_clause)`).
@@ -119,18 +119,18 @@ If future `titanhold.ca` host-scoped clauses push the combined `ceh_waf_1` expre
 
 1. **In `ceh_waf_1` (`88` chars only):**
    ```text
-   (http.host eq "eyeeh-data.titanhold.ca" and not (http.request.method in {"GET" "HEAD"}))
+   (http.host eq "data.eyeeh.ca" and not (http.request.method in {"GET" "HEAD"}))
    ```
 2. **In Zone Single Redirects (`http_request_dynamic_redirect`, Free-plan `10`-rule budget; `950` chars):**
    ```text
-   (http.host eq "eyeeh-data.titanhold.ca" and not (http.request.uri.path in {"/v1/status.json" "/v1/history-24h.json" "/v1/history-90d.json" "/v1/incidents.json" "/v1/catalog.json" "/feed.xml" "/badges/microsoft-365.svg" "/badges/microsoft-azure.svg" "/badges/google-workspace.svg" "/badges/google-cloud.svg" "/badges/aws.svg" "/badges/cloudflare.svg" "/badges/github.svg" "/badges/slack.svg" "/badges/zoom.svg" "/badges/atlassian.svg" "/badges/1password.svg" "/badges/okta.svg" "/badges/cisco-duo.svg" "/badges/ubiquiti.svg" "/badges/synology.svg" "/badges/ring.svg" "/badges/cisco-meraki.svg" "/badges/clover.svg" "/badges/shopify.svg" "/badges/square.svg" "/badges/stripe.svg" "/badges/moneris.svg" "/badges/interac.svg" "/badges/intuit-quickbooks.svg" "/badges/xero.svg" "/badges/wagepoint.svg" "/badges/dayforce.svg" "/badges/rogers.svg" "/badges/bell.svg" "/badges/telus.svg" "/badges/canada-post.svg" "/badges/purolator.svg" "/badges/cra.svg"}))
+   (http.host eq "data.eyeeh.ca" and not (http.request.uri.path in {"/v1/status.json" "/v1/history-24h.json" "/v1/history-90d.json" "/v1/incidents.json" "/v1/catalog.json" "/feed.xml" "/badges/microsoft-365.svg" "/badges/microsoft-azure.svg" "/badges/google-workspace.svg" "/badges/google-cloud.svg" "/badges/aws.svg" "/badges/cloudflare.svg" "/badges/github.svg" "/badges/slack.svg" "/badges/zoom.svg" "/badges/atlassian.svg" "/badges/1password.svg" "/badges/okta.svg" "/badges/cisco-duo.svg" "/badges/ubiquiti.svg" "/badges/synology.svg" "/badges/ring.svg" "/badges/cisco-meraki.svg" "/badges/clover.svg" "/badges/shopify.svg" "/badges/square.svg" "/badges/stripe.svg" "/badges/moneris.svg" "/badges/interac.svg" "/badges/intuit-quickbooks.svg" "/badges/xero.svg" "/badges/wagepoint.svg" "/badges/dayforce.svg" "/badges/rogers.svg" "/badges/bell.svg" "/badges/telus.svg" "/badges/canada-post.svg" "/badges/purolator.svg" "/badges/cra.svg"}))
    ```
-   - Action: `redirect` -> static `target_url: "https://eyeeh.titanhold.ca/404"`, `status_code: 302`, `preserve_query_string: false`.
-   - **Why primary `ceh_waf_1` `403` is preferred over fallback `302`:** `403` terminates random-path floods immediately without encouraging redirect-following scanners to hit `eyeeh.titanhold.ca`. Never use `301` on unknown paths — clients and proxies could permanently cache a future badge slug.
+   - Action: `redirect` -> static `target_url: "https://eyeeh.ca/404"`, `status_code: 302`, `preserve_query_string: false`.
+   - **Why primary `ceh_waf_1` `403` is preferred over fallback `302`:** `403` terminates random-path floods immediately without encouraging redirect-following scanners to hit `eyeeh.ca`. Never use `301` on unknown paths — clients and proxies could permanently cache a future badge slug.
 
 ### 3.4 `ceh_waf_2..4` — `skip_hosts` Extension
 
-Add `"eyeeh-data.titanhold.ca"` to `waf.skip_hosts` on `titanhold.ca` (producing `+26` chars on each rule):
+Add `"data.eyeeh.ca"` to `waf.skip_hosts` on `titanhold.ca` (producing `+26` chars on each rule):
 
 ```json
 "skip_hosts": [
@@ -138,7 +138,7 @@ Add `"eyeeh-data.titanhold.ca"` to `waf.skip_hosts` on `titanhold.ca` (producing
   "intake.titanhold.ca",
   "ops.titanhold.ca",
   "mta-sts.titanhold.ca",
-  "eyeeh-data.titanhold.ca"
+  "data.eyeeh.ca"
 ]
 ```
 
@@ -151,9 +151,9 @@ Append (preserving any existing `ceh_rw_*` rules) into phase `http_request_trans
 ```json
 {
   "ref": "ceh_rw_eyeeh_strip_qs",
-  "description": "Strip query strings on eyeeh-data.titanhold.ca to prevent cache busting",
+  "description": "Strip query strings on data.eyeeh.ca to prevent cache busting",
   "enabled": true,
-  "expression": "(http.host eq \"eyeeh-data.titanhold.ca\")",
+  "expression": "(http.host eq \"data.eyeeh.ca\")",
   "action": "rewrite",
   "action_parameters": {
     "uri": {
@@ -170,9 +170,9 @@ Append (preserving any existing `ceh_rw_*` rules) into phase `http_request_trans
 ```json
 {
   "ref": "ceh_cache_eyeeh_data",
-  "description": "Cache eyeeh-data.titanhold.ca ignoring query strings and respecting origin RFC 9111 headers",
+  "description": "Cache data.eyeeh.ca ignoring query strings and respecting origin RFC 9111 headers",
   "enabled": true,
-  "expression": "(http.host eq \"eyeeh-data.titanhold.ca\")",
+  "expression": "(http.host eq \"data.eyeeh.ca\")",
   "action": "set_cache_settings",
   "action_parameters": {
     "cache": true,
@@ -196,21 +196,21 @@ Append (preserving any existing `ceh_rw_*` rules) into phase `http_request_trans
 }
 ```
 
-- **Why `edge_ttl.mode: "respect_origin"` and `browser_ttl.mode: "respect_origin"`:** On Cloudflare Free plans, `override_origin` enforces a **2-hour minimum edge TTL floor**, which breaks 60-second status freshness. Setting `browser_ttl.mode: "respect_origin"` alongside `edge_ttl.mode: "respect_origin"` prevents the zone-level `browser_cache_ttl=14400` (4h) setting on `titanhold.ca` from rewriting `GET` `max-age=60`/`300` headers on `eyeeh-data.titanhold.ca` (verified live on `http_request_cache_settings` `v2`).
+- **Why `edge_ttl.mode: "respect_origin"` and `browser_ttl.mode: "respect_origin"`:** On Cloudflare Free plans, `override_origin` enforces a **2-hour minimum edge TTL floor**, which breaks 60-second status freshness. Setting `browser_ttl.mode: "respect_origin"` alongside `edge_ttl.mode: "respect_origin"` prevents the zone-level `browser_cache_ttl=14400` (4h) setting on `titanhold.ca` from rewriting `GET` `max-age=60`/`300` headers on `data.eyeeh.ca` (verified live on `http_request_cache_settings` `v2`).
 - **Why NO `s-maxage`:** Per **RFC 9111 §4.2.4**, including `s-maxage` disables `stale-while-revalidate`. EyeEh publishes:
   - `/v1/status.json` & `/feed.xml`: `"public, max-age=60, stale-while-revalidate=300, stale-if-error=86400"`
   - `/v1/history-24h.json`, `/v1/history-90d.json`, `/v1/incidents.json`, `/v1/catalog.json`, & `/badges/*.svg`: `"public, max-age=300, stale-while-revalidate=900, stale-if-error=86400"`
 
 ### 3.7 `http_response_headers_transform` — `ceh_hdr_2` (Ordered After `ceh_hdr_1`)
 
-Because Cloudflare executes `http_response_headers_transform` rules sequentially, `ceh_hdr_2` **must** appear **after** `ceh_hdr_1` so it overrides `Cross-Origin-Resource-Policy: same-site` on `eyeeh-data.titanhold.ca` without relaxing `titanhold.ca` or `eyeeh.titanhold.ca`.
+Because Cloudflare executes `http_response_headers_transform` rules sequentially, `ceh_hdr_2` **must** appear **after** `ceh_hdr_1` so it overrides `Cross-Origin-Resource-Policy: same-site` on `data.eyeeh.ca` without relaxing `titanhold.ca` or `eyeeh.ca`.
 
 ```json
 {
   "ref": "ceh_hdr_2",
-  "description": "Allow cross-origin read and sandbox artifacts on eyeeh-data.titanhold.ca",
+  "description": "Allow cross-origin read and sandbox artifacts on data.eyeeh.ca",
   "enabled": true,
-  "expression": "(http.host eq \"eyeeh-data.titanhold.ca\")",
+  "expression": "(http.host eq \"data.eyeeh.ca\")",
   "action": "rewrite",
   "action_parameters": {
     "headers": {
@@ -231,7 +231,7 @@ Append to the account-level `pages_dev_redirects` list (`http_request_redirect`,
 ```json
 {
   "source_url": "eyeeh.pages.dev/",
-  "target_url": "https://eyeeh.titanhold.ca/",
+  "target_url": "https://eyeeh.ca/",
   "status_code": 301,
   "include_subdomains": true,
   "subpath_matching": true,
@@ -244,11 +244,11 @@ Append to the account-level `pages_dev_redirects` list (`http_request_redirect`,
 
 ## 4. `site/_headers` CSP, Bot Fight Mode & Pages Analytics (`E1`, `E9`)
 
-`eyeeh.titanhold.ca` is deployed as a pure-static Cloudflare Pages project (`site/`), with zero `_worker.js` and zero `functions/` directories. Current `site/_headers` policy:
+`eyeeh.ca` is deployed as a pure-static Cloudflare Pages project (`site/`), with zero `_worker.js` and zero `functions/` directories. Current `site/_headers` policy:
 
 ```text
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self'; img-src 'self' https://eyeeh-data.titanhold.ca; connect-src 'self' https://eyeeh-data.titanhold.ca https://cloudflareinsights.com; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self'; img-src 'self' https://data.eyeeh.ca; connect-src 'self' https://data.eyeeh.ca https://cloudflareinsights.com; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=()
@@ -259,7 +259,7 @@ Append to the account-level `pages_dev_redirects` list (`http_request_redirect`,
 
 - **Why `'unsafe-inline'` appears in `script-src`:** `titanhold.ca` has Free-plan Bot Fight Mode enabled (`enable_js: true`, `fight_mode: true`). Cloudflare's API rejects `fight_mode: true` when `enable_js: false` (`[10400] cannot enable Fight_Mode while EnableJS is disabled`), and edge JS detections inject an inline `<script>` into HTML responses even when source HTML contains zero inline scripts.
 - **Zero `'unsafe-inline'` in `style-src`:** Keep Cloudflare Fonts disabled on `titanhold.ca` so HTML is not rewritten with inline `@font-face` blocks; `assets/js/eyeeh.js` uses CSS classes only (zero `style="..."` mutations).
-- **Free-Plan Bot Fight Mode Residual Trade-Off:** Unlike Super Bot Fight Mode (Pro+), Free Bot Fight Mode **cannot** be bypassed using a Custom WAF `skip` rule. `ceh_waf_2..4` `skip_hosts` prevents *custom-rule* challenges on `eyeeh-data.titanhold.ca`, but Wave 4 must empirically probe `/feed.xml` and `/badges/*.svg` with `curl`, `python-requests`, and GitHub Camo User-Agents to confirm Bot Fight Mode does not JS-challenge static R2 artifacts.
+- **Free-Plan Bot Fight Mode Residual Trade-Off:** Unlike Super Bot Fight Mode (Pro+), Free Bot Fight Mode **cannot** be bypassed using a Custom WAF `skip` rule. `ceh_waf_2..4` `skip_hosts` prevents *custom-rule* challenges on `data.eyeeh.ca`, but Wave 4 must empirically probe `/feed.xml` and `/badges/*.svg` with `curl`, `python-requests`, and GitHub Camo User-Agents to confirm Bot Fight Mode does not JS-challenge static R2 artifacts.
 - **Dedicated Pages Web Analytics (`E9`):** Keep `ceh_cfg_1` `disable_rum: true` active zone-wide. Attach a dedicated `auto_install: false` RUM site to project `eyeeh` via a **`build_config`-only `PATCH`** (`web_analytics_tag` + `web_analytics_token` — never echo back `deployment_configs`, which blanks masked `secret_text` values), trigger a **fresh Pages deploy**, and publish a cookieless analytics disclosure.
 
 ---
@@ -271,7 +271,7 @@ Every outbound request from `eyeeh-poller` routes through a single quarantine la
 1. **Static Allowlist:** Only `https:` URLs on port `443` matching the service's `allowed_hosts` array in `config/services.json`. Reject IPv4/IPv6 literals, RFC 1918 (`10/8`, `172.16/12`, `192.168/16`), loopback, link-local (`169.254/16`, `fe80::/10`), ULA (`fc00::/7`), and IPv4-mapped IPv6 addresses.
 2. **Redirect Control:** `redirect: "manual"`. Follow at most **1** redirect hop (`301`/`302`/`303`/`307`/`308`), re-validating `Location` against the exact same `https://` port-443 `allowed_hosts` check; cancel the redirect body before following.
 3. **Byte & Time Bounds:** `AbortSignal.timeout(4000)`; streaming `ReadableStream` byte reader hard-aborts at **`512 KB`** (`524,288` bytes); mandatory `await res.body?.cancel()` on `304`, non-`200`, redirect, oversized, or discarded responses (`E3`, `E6`).
-4. **Header Hygiene:** Zero cookies, zero `Authorization` headers, conditional `If-None-Match` / `If-Modified-Since` only, and explicit `User-Agent: EyeEh-StatusMonitor/1.0 (+https://eyeeh.titanhold.ca)`.
+4. **Header Hygiene:** Zero cookies, zero `Authorization` headers, conditional `If-None-Match` / `If-Modified-Since` only, and explicit `User-Agent: EyeEh-StatusMonitor/1.0 (+https://eyeeh.ca)`.
 5. **Backoff Discipline:** On HTTP `429` or `Retry-After` (supporting numeric seconds and HTTP-date, clamped), escalate per-service `backoff_until_ms` across `6m -> 18m -> 60m`.
 6. **Non-DTD Linear XML Parser (`src/xml-tokens.ts`):** Reject `<!DOCTYPE` / `<!ENTITY` declarations outright, tokenize linearly in `O(n)` with zero nested backtracking regexes, decode only the 5 standard XML entities + valid numeric char refs, and stop after **`20` entries** per feed.
 

@@ -10,6 +10,6 @@
 
 ### Ecosystem Links
 
-- [eyeeh.titanhold.ca](https://eyeeh.titanhold.ca/)
+- [eyeeh.ca](https://eyeeh.ca/)
 - [GitHub Repository](https://github.com/TitanHold/EyeEh)
 - [Security Policy](https://github.com/TitanHold/EyeEh/blob/main/SECURITY.md)

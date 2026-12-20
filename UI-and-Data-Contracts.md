@@ -1,7 +1,7 @@
 # UI and Data Contracts
 
 > [!NOTE]
-> **Contract Version:** Data API `v1` · Catalog `schema_version: 2` (`33` services) · **Origin:** `https://eyeeh-data.titanhold.ca` (`0` Worker invocations) · **Dashboard:** `https://eyeeh.titanhold.ca` (Pure-Static Pages, Zero-XSS, WCAG 2.2 AA).
+> **Contract Version:** Data API `v1` · Catalog `schema_version: 2` (`33` services) · **Origin:** `https://data.eyeeh.ca` (`0` Worker invocations) · **Dashboard:** `https://eyeeh.ca` (Pure-Static Pages, Zero-XSS, WCAG 2.2 AA).
 > **Companion Specs:** [Architecture & Quota Design](Architecture-and-Quota-Design) · [Security & Edge Hardening](Security-and-Edge-Hardening) · [Canadian Service Catalog](Canadian-Service-Catalog) · [Implementation Roadmap & Runbook](Implementation-Roadmap-and-Runbook).
 
 ---
@@ -45,7 +45,7 @@ Every service in EyeEh resolves to one of **7** canonical status enum values. Se
 
 ---
 
-## 2. Public JSON Artifact Contracts (`eyeeh-data.titanhold.ca`)
+## 2. Public JSON Artifact Contracts (`data.eyeeh.ca`)
 
 Every JSON response carries `Content-Type: application/json; charset=utf-8`, `Cross-Origin-Resource-Policy: cross-origin`, `Access-Control-Allow-Origin: *`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, and `Referrer-Policy: no-referrer` (via `ceh_hdr_2`). **Never** pair `s-maxage` with `stale-while-revalidate` (`E4`).
 
@@ -386,7 +386,7 @@ Public read-only projection of `config/services.json` (`schema_version: 2`). Exp
       "canadian_focus": "Canada Central (Toronto), Canada East (Quebec City)",
       "official_status_url": "https://azure.status.microsoft/en-us/status",
       "region_filters": ["Canada Central", "Canada East", "Americas"],
-      "badge_url": "https://eyeeh-data.titanhold.ca/badges/microsoft-azure.svg"
+      "badge_url": "https://data.eyeeh.ca/badges/microsoft-azure.svg"
     }
   ]
 }
@@ -402,23 +402,23 @@ Public read-only projection of `config/services.json` (`schema_version: 2`). Exp
   - Escape XML 1.0 reserved characters (`&` -> `&amp;`, `<` -> `&lt;`, `>` -> `&gt;`, `"` -> `&quot;`, `'` -> `&apos;`).
   - Strip illegal XML 1.0 control characters (`U+0000..U+0008`, `U+000B..U+000C`, `U+000E..U+001F`).
   - Every `<link href="...">` must validate as `https://` matching the vendor's `allowed_hosts` (falls back to `official_status_url` otherwise).
-- **Deterministic `<id>` (RFC 4151 Tag URI):** Uses `tag:eyeeh.titanhold.ca,2026:incident:<slug>:<safe_vendor_id>:<state>` (max **`50`** most recent entries), where `<safe_vendor_id>` preserves only RFC 4151-safe characters (`[A-Za-z0-9._~-]{1,48}`) and otherwise substitutes the first `16` lowercase hex characters of `SHA-256(vendor_incident_id)` so spaces, colons, slashes, or Unicode never emit malformed URIs. Including `:<state>` is **intentional** so Atom readers emit a new alert entry on each incident lifecycle transition (`investigating` -> `identified` -> `monitoring` -> `resolved`); omitting `:<state>` would update an existing entry silently in place instead of notifying subscribers.
+- **Deterministic `<id>` (RFC 4151 Tag URI):** Uses `tag:eyeeh.ca,2026:incident:<slug>:<safe_vendor_id>:<state>` (max **`50`** most recent entries), where `<safe_vendor_id>` preserves only RFC 4151-safe characters (`[A-Za-z0-9._~-]{1,48}`) and otherwise substitutes the first `16` lowercase hex characters of `SHA-256(vendor_incident_id)` so spaces, colons, slashes, or Unicode never emit malformed URIs. Including `:<state>` is **intentional** so Atom readers emit a new alert entry on each incident lifecycle transition (`investigating` -> `identified` -> `monitoring` -> `resolved`); omitting `:<state>` would update an existing entry silently in place instead of notifying subscribers.
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en-CA">
-  <id>tag:eyeeh.titanhold.ca,2026:feed</id>
+  <id>tag:eyeeh.ca,2026:feed</id>
   <title>EyeEh — Canadian Business Service Status</title>
   <subtitle type="text">Official vendor incidents affecting 20 polled cloud, identity, payment, and network services in Canada.</subtitle>
   <updated>2026-12-19T23:54:04Z</updated>
-  <link rel="self" type="application/atom+xml" href="https://eyeeh-data.titanhold.ca/feed.xml"/>
-  <link rel="alternate" type="text/html" href="https://eyeeh.titanhold.ca/"/>
+  <link rel="self" type="application/atom+xml" href="https://data.eyeeh.ca/feed.xml"/>
+  <link rel="alternate" type="text/html" href="https://eyeeh.ca/"/>
   <author>
     <name>EyeEh by TitanHold</name>
-    <uri>https://eyeeh.titanhold.ca/</uri>
+    <uri>https://eyeeh.ca/</uri>
   </author>
   <entry>
-    <id>tag:eyeeh.titanhold.ca,2026:incident:cloudflare:sp-7m4k9x2p:monitoring</id>
+    <id>tag:eyeeh.ca,2026:incident:cloudflare:sp-7m4k9x2p:monitoring</id>
     <title type="text">[PARTIAL OUTAGE · CA] Cloudflare: Toronto (YYZ) Partial Re-routing</title>
     <updated>2026-12-19T23:50:00Z</updated>
     <published>2026-12-19T23:39:11Z</published>
@@ -454,17 +454,17 @@ All `33` badge paths (`/badges/<slug>.svg`) emit pure static XML generated stric
 
 **Embed Snippets (GitHub Camo Compatible):**
 ```markdown
-[![Cloudflare Status](https://eyeeh-data.titanhold.ca/badges/cloudflare.svg)](https://eyeeh.titanhold.ca/#service-cloudflare)
+[![Cloudflare Status](https://data.eyeeh.ca/badges/cloudflare.svg)](https://eyeeh.ca/#service-cloudflare)
 ```
 ```html
-<a href="https://eyeeh.titanhold.ca/#service-cloudflare" rel="noopener noreferrer">
-  <img src="https://eyeeh-data.titanhold.ca/badges/cloudflare.svg" alt="Cloudflare status" loading="lazy">
+<a href="https://eyeeh.ca/#service-cloudflare" rel="noopener noreferrer">
+  <img src="https://data.eyeeh.ca/badges/cloudflare.svg" alt="Cloudflare status" loading="lazy">
 </a>
 ```
 
 ---
 
-## 5. `eyeeh.titanhold.ca` Pure-Static Dashboard UX/UI & WCAG 2.2 AA Specification
+## 5. `eyeeh.ca` Pure-Static Dashboard UX/UI & WCAG 2.2 AA Specification
 
 ### 5.1 Page Layout Hierarchy & Semantic Landmarks
 
@@ -628,7 +628,7 @@ function safeHttpsUrl(raw, allowedHosts) {
 
 ### 5.5 Jittered Client Polling State Machine (`E9`)
 
-- **Simple `GET` Only:** `fetch("https://eyeeh-data.titanhold.ca/v1/status.json", { method: "GET", credentials: "omit", mode: "cors" })` — zero custom headers, zero `OPTIONS` preflights.
+- **Simple `GET` Only:** `fetch("https://data.eyeeh.ca/v1/status.json", { method: "GET", credentials: "omit", mode: "cors" })` — zero custom headers, zero `OPTIONS` preflights.
 - **Polling Interval:** `60_000 + Math.floor(Math.random() * 15_001)` ms (`60–75s` jitter prevents thundering herds at minute boundaries).
 - **Tab Visibility Pause:** Pauses scheduled timer when `document.hidden === true`; resumes on `visibilitychange` (fetches immediately if `elapsed >= 60_000 ms`, otherwise waits remaining jittered window).
 - **Error Backoff:** Preserves last-known-good DOM and retries at `30s -> 60s -> 120s -> 300s` (+ `0–15s` jitter). Manual refresh button enforces a `10s` client cooldown.
@@ -669,13 +669,13 @@ All `39` R2 object keys and RFC 9111 `Cache-Control` headers remain unchanged. T
 
 ## Schema v4 Delta (Dual-Signal Advisories, Workers AI & Breaches)
 
-- `schema_version: 4` adds `"/v1/breaches.json"` (`40` allowlisted paths total on `eyeeh-data.titanhold.ca`).
+- `schema_version: 4` adds `"/v1/breaches.json"` (`40` allowlisted paths total on `data.eyeeh.ca`).
 - Incidents in `/v1/status.json` and `/v1/incidents.json` include `source: "platform_probe" | "vendor_advisory"` and `ai_analysis` (`{ summary, likely_layer, canadian_smb_impact, mitigations, model, analyzed_at, source_hash } | null`).
 - Services expose `has_vendor_advisory_feed: boolean` and `active_advisories_count: number` (internal `advisory_config` is strictly stripped).
 - `/v1/breaches.json` emits `{ schema_version: 4, generated_at, attribution_notice, sources[], counts, breaches[] }` with mandatory CC BY 4.0 attribution hyperlink to `https://haveibeenpwned.com`.
 
 ### Dedicated `/breaches/` Page & 8-Source Expansion (2026-12-20)
 
-- Moved breaches & cyber advisories to dedicated pure-static page `https://eyeeh.titanhold.ca/breaches/` (`site/breaches/index.html` + `site/assets/js/breaches.js?v=5`), linked from shared header nav on both `/` and `/breaches/`.
+- Moved breaches & cyber advisories to dedicated pure-static page `https://eyeeh.ca/breaches/` (`site/breaches/index.html` + `site/assets/js/breaches.js?v=5`), linked from shared header nav on both `/` and `/breaches/`.
 - Expanded `/v1/breaches.json` to **10 structured data-leak, ransomware, breach & cyber advisory feeds** (`cccs_alerts`, `oipc_ab`, `hibp_ca`, `ransomfeed_ca`, `ransomware_live`, `ransomlook_leaks`, `xposedornot_ca`, `databreaches`, `therecord`, `cisa_kev`; dropped Workers-blocked `bleepingcomputer`) with `verification` (`confirmed_breach` | `data_leak` | `ransomware_claim` | `regulator_notice` | `cyber_advisory` | `exploited_cve`), `is_canadian`, and cross-source `corroborated_by` deduplication (D1 migration `0005_leak_ransom_feeds.sql`).
 - Syncs up to `4` due feeds/tick at `:00`–`:05` UTC (oldest-synced first) to remain well inside the Workers Free subrequest limit.

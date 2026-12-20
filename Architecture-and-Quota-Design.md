@@ -20,9 +20,9 @@ flowchart TB
     end
 
     subgraph EdgeGate["titanhold.ca Edge Gate (Scoped ceh_* Coexistence)"]
-        PagesRedirect["eyeeh.pages.dev -> 301 https://eyeeh.titanhold.ca/"]
+        PagesRedirect["eyeeh.pages.dev -> 301 https://eyeeh.ca/"]
         WAF1["ceh_waf_1: GET/HEAD + 39-Path Allowlist (Blocks Unknown Paths)"]
-        WAFSkip["ceh_waf_2..4: skip_hosts eyeeh-data.titanhold.ca"]
+        WAFSkip["ceh_waf_2..4: skip_hosts data.eyeeh.ca"]
         WAF5["ceh_waf_5: Preserved Unmodified (agy-ssh.titanhold.ca)"]
         QStrip["http_request_transform: Strip Query Strings"]
         CacheRule["Cache Rule: Ignore Query String + respect_origin"]
@@ -32,7 +32,7 @@ flowchart TB
 
     subgraph HotRead["Zero-Worker Hot Read Plane"]
         Pages["Pure-Static Pages: eyeeh (site/, _headers, 0 Workers)"]
-        R2["R2 Custom Domain: eyeeh-data.titanhold.ca (eyeeh-snapshots, ENAM)"]
+        R2["R2 Custom Domain: data.eyeeh.ca (eyeeh-snapshots, ENAM)"]
     end
 
     subgraph ColdWrite["Cold Background Write Plane (Route-less)"]
@@ -69,8 +69,8 @@ flowchart TB
 
 | Component | Hostname / Binding | Plane | Role | Worker Invocations |
 | :--- | :--- | :--- | :--- | :--- |
-| Pure-Static Pages (`eyeeh`) | `eyeeh.titanhold.ca` | Hot Read | Serves static `site/` HTML/CSS/JS with `_headers`; `eyeeh.pages.dev` `301`-redirects here | `0` |
-| R2 Custom Domain (`eyeeh-snapshots`) | `eyeeh-data.titanhold.ca` | Hot Read | Serves `6` JSON/Atom artifacts + `33` `/badges/<slug>.svg` (`r2.dev` off, `minTLS: "1.3"`, Smart Tiered Cache ON) | `0` |
+| Pure-Static Pages (`eyeeh`) | `eyeeh.ca` | Hot Read | Serves static `site/` HTML/CSS/JS with `_headers`; `eyeeh.pages.dev` `301`-redirects here | `0` |
+| R2 Custom Domain (`eyeeh-snapshots`) | `data.eyeeh.ca` | Hot Read | Serves `6` JSON/Atom artifacts + `33` `/badges/<slug>.svg` (`r2.dev` off, `minTLS: "1.3"`, Smart Tiered Cache ON) | `0` |
 | Route-less Poller (`eyeeh-poller`) | `*/2 * * * *` (no route) | Cold Write | Polls `1` of `3` shards (`11` services/tick; `20` polled total across `6` min), updates D1, delta-writes R2 | `720/day` (`21,600/month`) |
 | Coalesced SQLite (`eyeeh-db`) | Binding `EYEEH_DB` | Cold Write | `7` coalesced tables + `5` indexes (`ENAM`), authoritative `quota_ledger` circuit breaker | `0` (D1 internal) |
 | Edge Rules (`titanhold.ca`) | `ceh_waf_1..5`, `ceh_hdr_2`, `ceh_cfg_1..2` | Hot Read | Method + 39-path lock, query stripping, RFC 9111 caching, cross-origin badge headers | `0` |
@@ -88,14 +88,14 @@ Cloudflare offers two static hosting models: **Pure-Static Pages** (`site/` with
 | **Workers Cache (`cache.enabled: true`) Billing Trap** | Not applicable — standard CDN caching only | Enabling Workers Cache causes **all** requests — including normally free static asset cache hits — to count at the standard Workers request rate |
 | **Security Headers** | Native `site/_headers` applied at edge | Requires `_headers` or Worker middleware (tempts `run_worker_first`) |
 | **Blast-Radius Isolation** | Completely decoupled from `titanhold-intel` and `titanhold-agent-intake` Worker quotas | Shares the `100,000/day` account-wide Worker request budget |
-| **`.pages.dev` Canonicalization** | Account Bulk Redirect (`pages_dev_redirects` entry `#10`: `eyeeh.pages.dev/` -> `https://eyeeh.titanhold.ca/` `301`) | Requires disabling `workers_dev` and separate custom domain routing |
+| **`.pages.dev` Canonicalization** | Account Bulk Redirect (`pages_dev_redirects` entry `#10`: `eyeeh.pages.dev/` -> `https://eyeeh.ca/` `301`) | Requires disabling `workers_dev` and separate custom domain routing |
 | **Web Analytics (RUM)** | Dedicated `auto_install: false` Pages Web Analytics site via `build_config`-only PATCH while keeping `ceh_cfg_1` `disable_rum: true` | Manual beacon injection with no native Pages `build_config` binding |
 
 ---
 
-## 3. R2 Custom Domain & HTTP Protocol Profile (`eyeeh-data.titanhold.ca`)
+## 3. R2 Custom Domain & HTTP Protocol Profile (`data.eyeeh.ca`)
 
-The public snapshot plane mounts bucket `eyeeh-snapshots` (`ENAM`) exclusively behind the custom domain `eyeeh-data.titanhold.ca` (`E1`):
+The public snapshot plane mounts bucket `eyeeh-snapshots` (`ENAM`) exclusively behind the custom domain `data.eyeeh.ca` (`E1`):
 
 | Setting | Required Value | Rationale |
 | :--- | :--- | :--- |
@@ -108,7 +108,7 @@ The public snapshot plane mounts bucket `eyeeh-snapshots` (`ENAM`) exclusively b
 | **Allowlisted Paths** | Exact `39` paths | `6` static artifacts (`/v1/status.json`, `/v1/history-24h.json`, `/v1/history-90d.json`, `/v1/incidents.json`, `/v1/catalog.json`, `/feed.xml`) + `33` `/badges/<slug>.svg` |
 
 > [!IMPORTANT]
-> Because `eyeeh-data.titanhold.ca` is a separate origin from `eyeeh.titanhold.ca`, browser dashboard fetches use **simple `GET` requests only** (zero custom `Cache-Control`, `If-None-Match`, or `Authorization` headers) so browsers never trigger `OPTIONS` CORS preflights that `ceh_waf_1` (`GET`/`HEAD` only) would reject.
+> Because `data.eyeeh.ca` is a separate origin from `eyeeh.ca`, browser dashboard fetches use **simple `GET` requests only** (zero custom `Cache-Control`, `If-None-Match`, or `Authorization` headers) so browsers never trigger `OPTIONS` CORS preflights that `ceh_waf_1` (`GET`/`HEAD` only) would reject.
 
 ---
 
@@ -237,7 +237,7 @@ stateDiagram-v2
 
 ### 6.3 Outbound Quarantine & Exponential Backoff Rules (`E6`)
 
-- **Fixed Request Profile:** `User-Agent: EyeEh-StatusMonitor/1.0 (+https://eyeeh.titanhold.ca)`, `Accept: application/json, application/atom+xml, application/rss+xml, application/xml;q=0.9`, zero cookies, zero `Authorization` headers.
+- **Fixed Request Profile:** `User-Agent: EyeEh-StatusMonitor/1.0 (+https://eyeeh.ca)`, `Accept: application/json, application/atom+xml, application/rss+xml, application/xml;q=0.9`, zero cookies, zero `Authorization` headers.
 - **Redirect Guard:** `redirect: "manual"`. Only `301`, `302`, `303`, `307`, `308` with `hop === 0` are considered; the `Location` target must parse as `https:`, port `443` (default), non-IP literal (no RFC 1918, loopback, link-local, or ULA), and hostname strictly inside the service's `allowed_hosts`. Second redirects abort as an error.
 - **Backoff Ladder (`429`, `5xx`, timeout, malformed payload, or disallowed redirect):**
   - `consecutive_failures = 1`: `6 min` (`360,000 ms`) — skips `1` full cycle
@@ -474,7 +474,7 @@ All `39` objects in `eyeeh-snapshots` are tracked in D1 `artifact_digests` (`39`
 
 Three edge directives work together to achieve fast freshness, resilient stale serving, and bounded R2 Class B reads:
 
-1. **Query-String Stripping (`http_request_transform`):** Strips all query parameters on `eyeeh-data.titanhold.ca` before cache lookup so `?bust=1`, `?_=timestamp`, and cache-busting floods collapse onto the exact `39` canonical cache keys.
+1. **Query-String Stripping (`http_request_transform`):** Strips all query parameters on `data.eyeeh.ca` before cache lookup so `?bust=1`, `?_=timestamp`, and cache-busting floods collapse onto the exact `39` canonical cache keys.
 2. **Cache Rule (`http_request_cache_settings`):** Enables `cache: true`, **Ignore Query String**, and **`edge_ttl.mode: "respect_origin"`**.
    - **Why `respect_origin` and never `override_origin`:** On Cloudflare Free plans, `override_origin` enforces a **2-hour minimum Edge TTL floor** for cache-status overrides. A 2-hour floor would delay outage visibility by `120` minutes on a status monitor. `respect_origin` honors origin `max-age=60` and `max-age=300` exactly.
 3. **Zero `s-maxage` Alongside `stale-while-revalidate` (RFC 9111 §4.2.4):**
@@ -544,6 +544,6 @@ Assumptions: `20` polled services (`4,800` polls/day across `720` ticks; `13` `o
 - **Structured Worker Logs:** `cloudflare.config.ts` and `wrangler.jsonc` enable `observability: { enabled: true, headSamplingRate: 1 }` and `traces: { enabled: true, headSamplingRate: 0.05 }`. Poller emits single-line JSON logs containing `event`, `shard`, `scheduledTime`, `polled`, `not_modified`, `backoffs`, `d1_rows_read`, `d1_rows_written`, `r2_puts`, and `quota_state` — **zero PII, zero tokens, zero raw upstream response bodies**.
 - **Failure Isolation:**
   - Single vendor outage/timeout -> only that vendor backs off (`6m -> 18m -> 60m`); remaining `10` services in the shard finish normally.
-  - D1 `quota_ledger` ceiling hit -> poller halts writes cleanly; `eyeeh-data.titanhold.ca` serves the last valid snapshots indefinitely via `stale-if-error=86400`; dashboard renders the `> 15m` stale-data banner.
+  - D1 `quota_ledger` ceiling hit -> poller halts writes cleanly; `data.eyeeh.ca` serves the last valid snapshots indefinitely via `stale-if-error=86400`; dashboard renders the `> 15m` stale-data banner.
   - Shared-account safety -> `titanhold-intel` and `titanhold-agent-intake` retain `>= 75%` D1 write headroom (`75,000+/day`), `>= 90%` D1 read headroom (`4,500,000+/day`), and `> 99%` Worker invocation headroom.
 - **Public Contact & Security:** Security advisories via `security@titanhold.ca` or `+1 (437) 332-1211` (Telegram `TitanHoldCA` / Signal).

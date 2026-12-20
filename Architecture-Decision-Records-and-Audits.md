@@ -1,6 +1,6 @@
 # Architecture Decision Records and Audits
 
-This document records the durable architectural decisions (`ADR-001`–`ADR-010`), the Multi-Gemini planning consensus, the Wave 1 empirical feed probe and private provisioning audit, the Round-1 same-family adversarial verification by `Gemini Neon (High)`, and the pending cross-family `Claude Opus 5.5 (High)` (`opus-verifier`) slot for **EyeEh** (`https://eyeeh.titanhold.ca`).
+This document records the durable architectural decisions (`ADR-001`–`ADR-010`), the Multi-Gemini planning consensus, the Wave 1 empirical feed probe and private provisioning audit, the Round-1 same-family adversarial verification by `Gemini Neon (High)`, and the pending cross-family `Claude Opus 5.5 (High)` (`opus-verifier`) slot for **EyeEh** (`https://eyeeh.ca`).
 
 ```mermaid
 flowchart LR
@@ -19,7 +19,7 @@ flowchart LR
 
 - **Status:** Accepted
 - **Context:** Serving a public status dashboard and JSON/Atom/SVG feeds from Workers Static Assets or an SSR Worker consumes shared Cloudflare Free-tier request quotas (`100,000` Worker requests/day account-wide across `titanhold-intel`, `titanhold-agent-intake`, and EyeEh). A traffic spike or scraping wave could exhaust the account quota and disrupt sibling services.
-- **Decision:** Host `eyeeh.titanhold.ca` on pure-static Cloudflare Pages project `eyeeh` (`site/`, zero `_worker.js`, zero `functions/`), redirect `eyeeh.pages.dev` (`301`) to `https://eyeeh.titanhold.ca/`, and serve precomputed snapshots from an R2 Custom Domain (`eyeeh-data.titanhold.ca` on bucket `eyeeh-snapshots`) with `r2.dev` disabled, `minTLS: "1.3"`, and Smart Tiered Cache enabled.
+- **Decision:** Host `eyeeh.ca` on pure-static Cloudflare Pages project `eyeeh` (`site/`, zero `_worker.js`, zero `functions/`), redirect `eyeeh.pages.dev` (`301`) to `https://eyeeh.ca/`, and serve precomputed snapshots from an R2 Custom Domain (`data.eyeeh.ca` on bucket `eyeeh-snapshots`) with `r2.dev` disabled, `minTLS: "1.3"`, and Smart Tiered Cache enabled.
 - **Alternatives Rejected:**
   - *Workers Static Assets:* Risks Worker invocation billing/quota consumption under uncached requests or routing misconfiguration.
   - *SSR Pages Functions (`_worker.js` / `functions/`):* Violates zero-Worker hot reads and introduces dynamic runtime attack surface.
@@ -52,7 +52,7 @@ flowchart LR
 - **Status:** Accepted
 - **Context:** Combining `s-maxage` with `stale-while-revalidate` violates the intended stale-serving behavior because under RFC 9111 §4.2.4, `s-maxage` overrides `max-age` and disables `stale-while-revalidate` handling in compliant shared caches. Separately, Cloudflare Free-plan Cache Rules using `override_origin` enforce a 2-hour minimum Edge TTL floor, making status updates stale. Finally, random-path floods (e.g., `/<random>`) against an R2 Custom Domain trigger billable R2 Class B reads (`404` responses).
 - **Decision:**
-  - Strip all query strings on `eyeeh-data.titanhold.ca` via `http_request_transform`.
+  - Strip all query strings on `data.eyeeh.ca` via `http_request_transform`.
   - Configure the Cache Rule with `cache: true`, Ignore Query String, and `edge_ttl.mode: "respect_origin"` (never `override_origin`).
   - Omit `s-maxage` from every `Cache-Control` header:
     - `/v1/status.json` and `/feed.xml`: `public, max-age=60, stale-while-revalidate=300, stale-if-error=86400`
@@ -84,7 +84,7 @@ flowchart LR
 
 - **Status:** Accepted
 - **Context:** Fetching third-party status URLs exposes the poller to SSRF via redirects, oversized response memory bombs (Worker 128 MB RAM limit), CPU exhaustion from malicious XML/DTD entity expansion, rate-limit bans (`429`), and accidental cookie/credential leakage.
-- **Decision:** Enforce a static HTTPS port-443 vendor host allowlist rejecting all IP literals, RFC 1918, link-local, and ULA addresses. Use `redirect: "manual"` permitting at most `1` allowlisted HTTPS hop, a streaming `<= 512 KB` byte cap with abort/cancel on overflow, zero auth/cookie headers, `User-Agent: EyeEh-StatusMonitor/1.0 (+https://eyeeh.titanhold.ca)`, exponential `429` / `Retry-After` backoff (`6m -> 18m -> 60m`), and a linear non-DTD XML token parser capped at `20` entries per feed.
+- **Decision:** Enforce a static HTTPS port-443 vendor host allowlist rejecting all IP literals, RFC 1918, link-local, and ULA addresses. Use `redirect: "manual"` permitting at most `1` allowlisted HTTPS hop, a streaming `<= 512 KB` byte cap with abort/cancel on overflow, zero auth/cookie headers, `User-Agent: EyeEh-StatusMonitor/1.0 (+https://eyeeh.ca)`, exponential `429` / `Retry-After` backoff (`6m -> 18m -> 60m`), and a linear non-DTD XML token parser capped at `20` entries per feed.
 - **Alternatives Rejected:**
   - *Automatic `redirect: "follow"`:* Allows an upstream redirect chain to target unintended hosts or non-443 ports.
   - *Full DOM/DTD XML libraries:* Heavy bundle footprint, CPU overhead, and entity-expansion risks inside `10 ms` Free CPU.
@@ -94,7 +94,7 @@ flowchart LR
 ### ADR-007 — Zero-XSS Output Pipeline Across DOM, Atom & SVG (`E7`)
 
 - **Status:** Accepted
-- **Context:** Vendor incident titles, summaries, and links are untrusted external inputs even when fetched from official status domains. Rendering them via HTML sinks, Atom `CDATA`, or interpolated SVG markup risks stored XSS across `eyeeh.titanhold.ca`, RSS readers, and GitHub Camo embeds.
+- **Context:** Vendor incident titles, summaries, and links are untrusted external inputs even when fetched from official status domains. Rendering them via HTML sinks, Atom `CDATA`, or interpolated SVG markup risks stored XSS across `eyeeh.ca`, RSS readers, and GitHub Camo embeds.
 - **Decision:** Strip all HTML at ingestion into length-capped plain text (`title <= 160`, `summary <= 400`), validate every incident link against `https://` + the vendor's `allowed_hosts`, emit Atom `<summary type="text">` only (no raw `CDATA`), render SVG badges exclusively from hardcoded vendor display names plus fixed status enum labels with `Content-Security-Policy: default-src 'none'; sandbox` and `X-Content-Type-Options: nosniff`, and build the dashboard DOM using `textContent` / `createElement` only (zero `innerHTML`, `outerHTML`, or `insertAdjacentHTML`).
 - **Alternatives Rejected:**
   - *Client-side HTML sanitization library:* Larger bundle, unnecessary runtime parsing risk, and still trusts upstream markup.
@@ -105,7 +105,7 @@ flowchart LR
 
 - **Status:** Accepted
 - **Context:** `titanhold.ca` already operates under `cloudflare-edge-hardening` at the Free-plan `5/5` WAF custom rule ceiling, protecting `agy-ssh.titanhold.ca` (`ceh_waf_5`), `intake.titanhold.ca`, `ops.titanhold.ca`, `mta-sts.titanhold.ca`, and zone configuration rules `ceh_cfg_1..2` (including `disable_rum: true`). Running bare multi-zone scripts or adding a 6th WAF rule would fail or clobber live production edge controls.
-- **Decision:** Apply EyeEh edge changes strictly via a scoped single-zone `cloudflare-edge-hardening` config after taking a live ruleset backup to `~/backups/`, running `guard_entrypoint_put`, and validating with `cf rulesets entrypoint replace --validate-only`. Fold `eyeeh-data.titanhold.ca` `GET`/`HEAD` + 39-path lock into `ceh_waf_1` (or documented Single Redirect fallback if Wirefilter length nears `4,096` chars), add `eyeeh-data.titanhold.ca` to `skip_hosts` in `ceh_waf_2..4`, and add `ceh_hdr_2` ordered after `ceh_hdr_1` setting `Cross-Origin-Resource-Policy: cross-origin`, `Access-Control-Allow-Origin: *`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, and `Referrer-Policy: no-referrer`.
+- **Decision:** Apply EyeEh edge changes strictly via a scoped single-zone `cloudflare-edge-hardening` config after taking a live ruleset backup to `~/backups/`, running `guard_entrypoint_put`, and validating with `cf rulesets entrypoint replace --validate-only`. Fold `data.eyeeh.ca` `GET`/`HEAD` + 39-path lock into `ceh_waf_1` (or documented Single Redirect fallback if Wirefilter length nears `4,096` chars), add `data.eyeeh.ca` to `skip_hosts` in `ceh_waf_2..4`, and add `ceh_hdr_2` ordered after `ceh_hdr_1` setting `Cross-Origin-Resource-Policy: cross-origin`, `Access-Control-Allow-Origin: *`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, and `Referrer-Policy: no-referrer`.
 - **Alternatives Rejected:**
   - *Adding a 6th WAF custom rule:* Exceeds Cloudflare Free-plan `5/5` custom rule limit.
   - *Running bare `apply_hardening.py` / `build_blocklist.py`:* Risks overwriting unrelated zones or dropping unmanaged `ceh_waf_5` rules.
@@ -154,7 +154,7 @@ Planning and pre-implementation review ran across four Gemini agents before Wave
 
 **Key Consensus Refinements Adopted:**
 1. Removed `s-maxage` wherever `stale-while-revalidate` is emitted (`ADR-004`).
-2. Added exact 39-path `ceh_waf_1` allowlist on `eyeeh-data.titanhold.ca` to eliminate `/uuid` `404` R2 Class B read amplification (`ADR-004`).
+2. Added exact 39-path `ceh_waf_1` allowlist on `data.eyeeh.ca` to eliminate `/uuid` `404` R2 Class B read amplification (`ADR-004`).
 3. Rejected Cloudflare Workflows and locked `eyeeh-poller` to 1 Cron Trigger and 3 balanced shards (`ADR-002`, `ADR-003`).
 4. Adopted `schema_version: 2` smallest-endpoint selection and honest `official_link_only` handling (`ADR-009`, `ADR-010`).
 
@@ -178,8 +178,8 @@ Wave 1 established verified upstream sources and private-only Cloudflare storage
   - Local deployment configuration written to gitignored `wrangler.deploy.jsonc`; committed `wrangler.jsonc` retains `<D1_DATABASE_ID>` placeholder and `cloudflare.config.ts` reads `process.env.D1_DATABASE_ID` (`E11`).
 - **Intentionally Gated to Waves 3–4:**
   - `\$1` Cloudflare account budget alert setup.
-  - Cloudflare Pages project `eyeeh` (`eyeeh.titanhold.ca`) and dedicated `auto_install: false` Web Analytics site.
-  - R2 Custom Domain attachment (`eyeeh-data.titanhold.ca`, `minTLS: "1.3"`) and scoped `titanhold.ca` `ceh_*` edge rule updates.
+  - Cloudflare Pages project `eyeeh` (`eyeeh.ca`) and dedicated `auto_install: false` Web Analytics site.
+  - R2 Custom Domain attachment (`data.eyeeh.ca`, `minTLS: "1.3"`) and scoped `titanhold.ca` `ceh_*` edge rule updates.
 
 ---
 

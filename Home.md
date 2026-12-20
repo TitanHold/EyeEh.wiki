@@ -1,15 +1,15 @@
 # EyeEh Wiki
 
-**EyeEh** (`https://eyeeh.titanhold.ca`) is a zero-cost (`\$0/month` on Cloudflare Free tier) public status page monitoring **33 essential web services** for Canadian business operations.
+**EyeEh** (`https://eyeeh.ca`) is a zero-cost (`\$0/month` on Cloudflare Free tier) public status page monitoring **33 essential web services** for Canadian business operations.
 
 ## Architecture Overview
 
 ```mermaid
 flowchart TB
-  Browser["Public Browser / RSS Reader"] -->|"GET / (0 Worker invocations)"| Pages["Cloudflare Pages: eyeeh.titanhold.ca"]
+  Browser["Public Browser / RSS Reader"] -->|"GET / (0 Worker invocations)"| Pages["Cloudflare Pages: eyeeh.ca"]
   Browser -->|"GET /v1/*.json, /feed.xml, /badges/*.svg"| WAF["titanhold.ca Edge (ceh_waf_1 39-path allowlist + Cache Rule)"]
   WAF -->|"Cache Hit (Respect Origin)"| EdgeCache["Cloudflare Edge Cache"]
-  WAF -->|"Cache Miss"| R2["R2 Custom Domain: eyeeh-data.titanhold.ca (eyeeh-snapshots)"]
+  WAF -->|"Cache Miss"| R2["R2 Custom Domain: data.eyeeh.ca (eyeeh-snapshots)"]
   Cron["Cron Trigger: */2 * * * *"] --> Poller["Route-less Worker: eyeeh-poller (Shard 0/1/2)"]
   Poller -->|"Max 4 concurrent HTTPS GETs"| Vendors["32 Direct Platform/API/OIDC Endpoints (schema_version: 3)"]
   Poller -->|"Coalesced state + quota_ledger"| D1["Cloudflare D1: eyeeh-db"]
@@ -20,7 +20,7 @@ flowchart TB
 
 | ID | Invariant | Summary |
 | :--- | :--- | :--- |
-| `E1` | Zero-Worker Hot Read Plane | Pure-static Pages (`eyeeh.titanhold.ca`) + R2 Custom Domain (`eyeeh-data.titanhold.ca`), `0` Worker invocations on public traffic |
+| `E1` | Zero-Worker Hot Read Plane | Pure-static Pages (`eyeeh.ca`) + R2 Custom Domain (`data.eyeeh.ca`), `0` Worker invocations on public traffic |
 | `E2` | Route-less Single-Cron Poller | `eyeeh-poller` (`workersDev: false`, `previewUrls: false`), `1` Cron (`*/2 * * * *`), account Cron count `4/5` |
 | `E3` | Sharded Polling & Compute Bounds | `33` services across `3` shards (`11` per tick, 6-min cycle), max `4` concurrent fetches, `AbortSignal.timeout(4000)`, `body?.cancel()` |
 | `E4` | Edge Cache-Busting & R2 Shield | Query-string strip, `respect_origin` TTL, RFC 9111 `Cache-Control` (no `s-maxage`), `ceh_waf_1` 39-path allowlist, `\$1` budget alert |
@@ -40,7 +40,7 @@ flowchart TB
 - [UI and Data Contracts](UI-and-Data-Contracts) — Canonical status enum, JSON/Atom/SVG schemas, WCAG 2.2 AA Zero-XSS dashboard specification
 - [Security and Edge Hardening](Security-and-Edge-Hardening) — `titanhold.ca` `ceh_*` coexistence, 39-path WAF shield, threat matrix, Zero-XSS pipeline
 - [Canadian Service Catalog](Canadian-Service-Catalog) — All 33 services (`schema_version: 3`), direct probe endpoints, ASNs/prefixes/NS, 3-shard schedule
-- [Implementation Roadmap and Runbook](Implementation-Roadmap-and-Runbook) — Waves 1–4 **completed & live** (`https://eyeeh.titanhold.ca` + `https://eyeeh-data.titanhold.ca`, `15/15` `verify_live.py` probes passing, `2026-12-20 UTC`), rollback, and operational notes
+- [Implementation Roadmap and Runbook](Implementation-Roadmap-and-Runbook) — Waves 1–4 **completed & live** (`https://eyeeh.ca` + `https://data.eyeeh.ca`, `15/15` `verify_live.py` probes passing, `2026-12-20 UTC`), rollback, and operational notes
 - [Architecture Decision Records and Audits](Architecture-Decision-Records-and-Audits) — `ADR-001`–`ADR-011`, Multi-Gemini consensus, Wave 1 audit, Round-1 & Waves 2–4 `Gemini Neon (High)` `GO` audits, and Schema v3 direct probe migration
 
 ## Security Disclosure
