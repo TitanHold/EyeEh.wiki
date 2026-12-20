@@ -15,7 +15,7 @@ This self-contained Wave 1–4 execution runbook governs **EyeEh** deployment on
 flowchart LR
     W1["Wave 1: Probes, Private D1 & R2 (Done)"] --> W2["Wave 2: Route-less Poller Live (Done)"]
     W2 --> W3["Wave 3: Pure-Static Pages Live (Done)"]
-    W3 --> W4["Wave 4: titanhold.ca Edge Cutover (Script Ready)"]
+    W3 --> W4["Wave 4: titanhold.ca Edge Cutover (Done)"]
     W4 --> RB["2-Min Rollback Ready (~/backups/)"]
 ```
 
@@ -43,9 +43,9 @@ gh auth status                       # expect: repo, read:org, workflow, gist (n
 | Private D1 database `eyeeh-db` (`ENAM`) | **Completed** | Created in `ENAM`; `migrations/d1/0001_init.sql` applied remotely (**7 tables**: `service_state`, `incidents`, `state_transitions`, `hourly_rollups`, `daily_rollups`, `artifact_digests`, `quota_ledger`; **5 indexes**) |
 | Private R2 bucket `eyeeh-snapshots` (`ENAM`) | **Completed** | Created in `ENAM`; **`r2.dev` disabled**, **zero** custom domains attached, zero public read exposure |
 | Local gitignored `wrangler.deploy.jsonc` | **Completed** | Generated locally from `<D1_DATABASE_ID>` placeholder in `wrangler.jsonc` (never committed, never printed) |
-| \$1 Cloudflare account billing alert | **Gated to Wave 4** | Configured in Dashboard (**Billing -> Notifications**) immediately before attaching any public R2 domain |
-| Pure-static Pages project `eyeeh` (`eyeeh.pages.dev`) | **Completed (Wave 3)** | Live at `https://eyeeh.pages.dev/` (HTTP `200`, zero `_worker.js`/`functions/`, exact CSP incl. `object-src 'none'`); custom domain `eyeeh.titanhold.ca` & `auto_install: false` RUM binding gated to Wave 4 |
-| R2 Custom Domain `eyeeh-data.titanhold.ca` | **Gated to Wave 4** | Intentionally deferred until `ceh_waf_1`, query-stripper, Cache Rule, and `ceh_hdr_2` are live so **zero** unhardened public R2 endpoints ever exist |
+| \$1 Cloudflare account billing alert | **Completed (Wave 4)** | Dedicated `billing_budget_alert` (`\$1` threshold) configured for R2 overage protection |
+| Pure-static Pages project `eyeeh` (`eyeeh.pages.dev`) | **Completed (Wave 3–4)** | Live at `https://eyeeh.titanhold.ca/` (HTTP `200`, `active`, zero `_worker.js`/`functions/`, exact CSP incl. `object-src 'none'`, dedicated `auto_install: false` RUM beacon active, `eyeeh.pages.dev/` → `301` redirect) |
+| R2 Custom Domain `eyeeh-data.titanhold.ca` | **Completed (Wave 4)** | Attached to `eyeeh-snapshots` with `r2.dev` disabled, `minTLS: "1.3"`, Smart Tiered Cache ON, `ownership: active`, serving HTTP/2 behind `ceh_waf_1` + `ceh_redir_eyeeh_allowlist` + `ceh_rw_eyeeh_strip_qs` + `ceh_cache_eyeeh_data` + `ceh_hdr_2` |
 | Rogers & Bell official outage URL probe | **Completed** | Verified HTTP `200` in Wave 1 (`https://www.rogers.com/support/outage`, `https://support.bell.ca/outage-check`; `wave1_probe_required: false` in `config/services.json`); both stay `official_link_only` (HTML/JS only, zero probing, zero false outages) |
 
 To recreate gitignored `wrangler.deploy.jsonc` on a fresh host (using `<D1_DATABASE_ID>` from your private vault/env):
@@ -161,13 +161,22 @@ Verify the first 3 ticks (`6` minutes, covering shards `0`, `1`, `2`): confirm `
 
 ---
 
-## 4. Wave 4 — `titanhold.ca` Edge Cutover, Live Verification & Rollback (**Script Ready**)
+## 4. Wave 4 — `titanhold.ca` Edge Cutover, Live Verification & Rollback (**Completed**)
 
-> [!IMPORTANT]
-> **Turnkey Scripts Ready in Repository:**
-> - **`scripts/render_edge_rules.py`**: Composes all 5 `titanhold.ca` phase entrypoints (`ceh_waf_5` byte-equal at `rules[4]`, `allow_zaraz_post` absent, live `intake`/`ops` preserved, automatic `ceh_waf_1 >= 4096` Single Redirect fallback, `ceh_hdr_2` strictly after `ceh_hdr_1`, `respect_origin` Cache Rule, `live_ceh_refs <= desired_ceh_refs`) plus `pages-dev-redirect-entry.json`.
-> - **`scripts/wave4_cutover.sh`**: Validate-only by default unless `--apply` is passed; uses verified **`cf 1.2.0` positional CLI flags** (`cf rulesets entrypoint get <phase> --zone <id> -q`, `cf rulesets entrypoint replace <phase> --zone <id> --body "$(cat "$file")" --validate-only`; omits `--zone` and passes `CLOUDFLARE_ACCOUNT_ID` strictly per call for account `http_request_redirect`).
-> - **`scripts/verify_live.py`**: Executes the full 15-probe §4.5 verification matrix (`--dry-run` and `--json` supported).
+> [!TIP]
+> **Wave 4 Live Cutover Verified (`2026-12-20T04:10Z` UTC, `EyeEh` commit `e8f95bdd729ffa473dc478c81c48465c1afc1f8fed5a1e6b0b29c6c04643d59c`):**
+> - **Mode:** `redirect_fallback` (live `titanhold.ca` WAF `v15` Rule 1 was `3,730` chars, so inline 39-path candidate would be `4,735 >= 4,096`).
+> - **Live `titanhold.ca` ruleset versions (all `ceh_*` rules, `mcp-gemini`, `mcp-eng`, `intake`, `ops`, `/oauth/authorize`, `mta-sts.`, `/.env.`, `wlwmanifest.xml`, and `ceh_waf_5` preserved verbatim):**
+>   - `http_request_transform` **`v1`**: `ceh_rw_eyeeh_strip_qs` (`40` chars)
+>   - `http_request_cache_settings` **`v2`**: `ceh_cache_eyeeh_data` (`40` chars; `edge_ttl.mode: "respect_origin"`, **`browser_ttl.mode: "respect_origin"`**, `cache_key.custom_key.query_string.exclude.all: true` — prevents zone `browser_cache_ttl=14400` from rewriting `GET` `max-age=60`/`300` to `14400`)
+>   - `http_response_headers_transform` **`v2`**: `ceh_hdr_1` (unchanged) followed by `ceh_hdr_2` (`40` chars)
+>   - `http_config_settings` **`v6`**: `ceh_cfg_1` (`disable_rum: true`) + `ceh_cfg_2` (unchanged)
+>   - `http_request_dynamic_redirect` **`v1`**: `ceh_redir_eyeeh_allowlist` (`950` chars, `39` exact paths → `302 https://eyeeh.titanhold.ca/404`, `preserve_query_string: false`)
+>   - `http_request_firewall_custom` **`v16`**: `ceh_waf_1=3,824`, `ceh_waf_2=925`, `ceh_waf_3=4,019`, `ceh_waf_4=1,336`, `ceh_waf_5=290`
+> - **Account & zone prerequisites:** Smart Tiered Cache `on`, `pages_dev_redirects` entry `#10` (`eyeeh.pages.dev/` → `https://eyeeh.titanhold.ca/` `301`), dedicated `\$1` `billing_budget_alert`, `eyeeh` added to Pages Production Deployment Failures alert (`9` → `10` projects), `auto_install: false` RUM beacon active and unique on `https://eyeeh.titanhold.ca/`, clean `c51120e1...` Pages deploy active, and `TitanHold/EyeEh` registered in `TitanHold-Intel` (`27/27` allowlisted repos).
+> - **Live verification (`scripts/verify_live.py`):** **`15/15 PASS`** (`site_home` `200`, `pages_dev_redirect` `301`, `status_json_get_1` `200` `max-age=60`, `status_json_get_2_hit` `HIT`, `status_json_bust_collapse` `HIT`, `unknown_path_shield` `302`, `method_lock_post` `403`, `badge_security_and_camo_ua` `200` `max-age=300`, `feed_xml_python_requests_ua` `200` `max-age=60`, `feed_xml_rss_reader_ua` `200 HIT`, plus all `5` coexistence checks and `mcp-gemini` `403` / `mcp-eng` `401`). `eyeeh.titanhold.ca` is `active`; `eyeeh-data.titanhold.ca` serves HTTPS `200` (`ownership: active`, `minTLS: "1.3"`, `r2.dev` off, `ssl: pending` completing edge sync).
+> - **Hardening commits:** `73efced8f50f41f19879a5317a262c4b0ee51b834c5e868f4b18c492e8290376` (`PRESERVED_WAF1_HOSTS` + `PRESERVED_WAF1_PATTERNS`, CI & CodeQL `success`) and `e8f95bdd729ffa473dc478c81c48465c1afc1f8fed5a1e6b0b29c6c04643d59c` (`browser_ttl: respect_origin`).
+> - **Operational note:** Run `scripts/wave4_cutover.sh` from a neutral working directory outside the repo so `cf 1.1.0` does not attempt to load `cloudflare.config.ts`. No headless browser binary is installed on `TitanHold-Cloudflare-agy`, so visual desktop/mobile screenshot inspection remains optional.
 
 ### 4.1 Backup ALL Live `titanhold.ca` Phases (`chmod 600`) & Validate Rollbacks FIRST
 

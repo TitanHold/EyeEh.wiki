@@ -188,12 +188,15 @@ Append (preserving any existing `ceh_rw_*` rules) into phase `http_request_trans
     },
     "edge_ttl": {
       "mode": "respect_origin"
+    },
+    "browser_ttl": {
+      "mode": "respect_origin"
     }
   }
 }
 ```
 
-- **Why `edge_ttl.mode: "respect_origin"`:** On Cloudflare Free plans, `override_origin` enforces a **2-hour minimum edge TTL floor**, which breaks 60-second status freshness.
+- **Why `edge_ttl.mode: "respect_origin"` and `browser_ttl.mode: "respect_origin"`:** On Cloudflare Free plans, `override_origin` enforces a **2-hour minimum edge TTL floor**, which breaks 60-second status freshness. Setting `browser_ttl.mode: "respect_origin"` alongside `edge_ttl.mode: "respect_origin"` prevents the zone-level `browser_cache_ttl=14400` (4h) setting on `titanhold.ca` from rewriting `GET` `max-age=60`/`300` headers on `eyeeh-data.titanhold.ca` (verified live on `http_request_cache_settings` `v2`).
 - **Why NO `s-maxage`:** Per **RFC 9111 §4.2.4**, including `s-maxage` disables `stale-while-revalidate`. EyeEh publishes:
   - `/v1/status.json` & `/feed.xml`: `"public, max-age=60, stale-while-revalidate=300, stale-if-error=86400"`
   - `/v1/history-24h.json`, `/v1/history-90d.json`, `/v1/incidents.json`, `/v1/catalog.json`, & `/badges/*.svg`: `"public, max-age=300, stale-while-revalidate=900, stale-if-error=86400"`
