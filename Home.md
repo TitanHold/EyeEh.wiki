@@ -29,7 +29,7 @@ flowchart TB
 | `E7` | Zero-XSS Output Pipeline | Ingestion HTML strip, `textContent`/`createElement` only, SVG `CSP: default-src 'none'; sandbox`, Atom `<summary type="text">` |
 | `E8` | `titanhold.ca` Edge Coexistence | Scoped `cloudflare-edge-hardening` preserving `ceh_waf_5` (`agy-ssh`), `intake`, `ops`, `mta-sts`, `ceh_cfg_1..2` |
 | `E9` | RUM & Frontend Poll Hygiene | Dedicated `auto_install: false` Pages Web Analytics + cookieless disclosure; `>= 60s` jittered poll + `document.hidden` pause |
-| `E10` | IP, Trademark, ToS & Contact | Direct `platform_probe` endpoints + honest `official_link_only` (`rogers` `AS812`), zero scraping, non-affiliation disclaimer, `+1 (437) 332-1211` (Telegram `TitanHoldCA` / Signal) |
+| `E10` | IP, Trademark, ToS & Contact | 33/33 active coverage (`32` direct `platform_probe` + `rogers` `AS812`/`AS6327` RIPEstat BGP route-announcement probe), `23` dual-signal vendor advisory feeds, zero scraping, non-affiliation disclaimer, `+1 (437) 332-1211` (Telegram `TitanHoldCA` / Signal) |
 | `E11` | Zero Raw IDs & SHA-256 Git | `cloudflare.config.ts` + `<D1_DATABASE_ID>` placeholder, 64-char SHA-256 Git, pinned Actions, BOM-free UTF-8 + LF |
 | `E12` | Protected Title Restriction | Never use the legally protected Canadian title or compound variants anywhere in repo, wiki, code, or metadata |
 
