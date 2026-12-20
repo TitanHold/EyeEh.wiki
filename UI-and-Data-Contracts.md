@@ -666,3 +666,10 @@ Starting in `schema_version: 3`, every service object in `/v1/status.json`, `/v1
 - Internal fields stripped from all public artifacts: `shard`, `allowed_hosts`, `probe_config`, `notes`.
 
 All `39` R2 object keys and RFC 9111 `Cache-Control` headers remain unchanged. The Zero-XSS dashboard displays probe host/HTTP/latency + ASN chips on cards, allows searching by ASN (`AS812` / `812`), prefix, or hostname, and renders a dedicated **Network, BGP & DNS Metadata** section inside the native `<dialog>` service detail drawer.
+
+## Schema v4 Delta (Dual-Signal Advisories, Workers AI & Breaches)
+
+- `schema_version: 4` adds `"/v1/breaches.json"` (`40` allowlisted paths total on `eyeeh-data.titanhold.ca`).
+- Incidents in `/v1/status.json` and `/v1/incidents.json` include `source: "platform_probe" | "vendor_advisory"` and `ai_analysis` (`{ summary, likely_layer, canadian_smb_impact, mitigations, model, analyzed_at, source_hash } | null`).
+- Services expose `has_vendor_advisory_feed: boolean` and `active_advisories_count: number` (internal `advisory_config` is strictly stripped).
+- `/v1/breaches.json` emits `{ schema_version: 4, generated_at, attribution_notice, sources[], counts, breaches[] }` with mandatory CC BY 4.0 attribution hyperlink to `https://haveibeenpwned.com`.
