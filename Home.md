@@ -11,7 +11,7 @@ flowchart TB
   WAF -->|"Cache Hit (Respect Origin)"| EdgeCache["Cloudflare Edge Cache"]
   WAF -->|"Cache Miss"| R2["R2 Custom Domain: eyeeh-data.titanhold.ca (eyeeh-snapshots)"]
   Cron["Cron Trigger: */2 * * * *"] --> Poller["Route-less Worker: eyeeh-poller (Shard 0/1/2)"]
-  Poller -->|"Max 4 concurrent HTTPS GETs"| Vendors["33 Official Vendor Feeds"]
+  Poller -->|"Max 4 concurrent HTTPS GETs"| Vendors["33 Official Vendor Feeds (schema_version: 2)"]
   Poller -->|"Coalesced state + quota_ledger"| D1["Cloudflare D1: eyeeh-db"]
   Poller -->|"SHA-256 delta-gated put()"| R2
 ```
@@ -29,17 +29,19 @@ flowchart TB
 | `E7` | Zero-XSS Output Pipeline | Ingestion HTML strip, `textContent`/`createElement` only, SVG `CSP: default-src 'none'; sandbox`, Atom `<summary type="text">` |
 | `E8` | `titanhold.ca` Edge Coexistence | Scoped `cloudflare-edge-hardening` preserving `ceh_waf_5` (`agy-ssh`), `intake`, `ops`, `mta-sts`, `ceh_cfg_1..2` |
 | `E9` | RUM & Frontend Poll Hygiene | Dedicated `auto_install: false` Pages Web Analytics + cookieless disclosure; `>= 60s` jittered poll + `document.hidden` pause |
-| `E10` | IP, Trademark, ToS & Contact | Official feeds only, zero scraping, non-affiliation disclaimer, `+1 (437) 332-1211` (Telegram `TitanHoldCA` / Signal) |
+| `E10` | IP, Trademark, ToS & Contact | Official feeds or `official_link_only` entries only, zero scraping, non-affiliation disclaimer, `+1 (437) 332-1211` (Telegram `TitanHoldCA` / Signal) |
 | `E11` | Zero Raw IDs & SHA-256 Git | `cloudflare.config.ts` + `<D1_DATABASE_ID>` placeholder, 64-char SHA-256 Git, pinned Actions, BOM-free UTF-8 + LF |
 | `E12` | Protected Title Restriction | Never use the legally protected Canadian title or compound variants anywhere in repo, wiki, code, or metadata |
 
-## Wiki Navigation
+## Wiki Navigation (7 Pages)
 
-- [Architecture and Quota Design](Architecture-and-Quota-Design)
-- [Security and Edge Hardening](Security-and-Edge-Hardening)
-- [Canadian Service Catalog](Canadian-Service-Catalog)
-- [Implementation Roadmap and Runbook](Implementation-Roadmap-and-Runbook)
-- [Architecture Decision Records and Audits](Architecture-Decision-Records-and-Audits)
+- [Home](Home) — Project vision, architecture overview, and `E1`–`E12` invariants
+- [Architecture and Quota Design](Architecture-and-Quota-Design) — CQRS topology, D1/R2 schemas, RFC 9111 caching, Free-tier budget matrix
+- [UI and Data Contracts](UI-and-Data-Contracts) — Canonical status enum, JSON/Atom/SVG schemas, WCAG 2.2 AA Zero-XSS dashboard specification
+- [Security and Edge Hardening](Security-and-Edge-Hardening) — `titanhold.ca` `ceh_*` coexistence, 39-path WAF shield, threat matrix, Zero-XSS pipeline
+- [Canadian Service Catalog](Canadian-Service-Catalog) — All 33 services (`schema_version: 2`), 3-shard schedule, Canadian region filters, Wave 1 probes
+- [Implementation Roadmap and Runbook](Implementation-Roadmap-and-Runbook) — Wave 1–4 execution runbook, rollback procedure, and live verification
+- [Architecture Decision Records and Audits](Architecture-Decision-Records-and-Audits) — `ADR-001`–`ADR-010`, Multi-Gemini consensus, Wave 1 audit, `Gemini Neon (High)` Round-1 audit, and pending cross-family Opus slot
 
 ## Security Disclosure
 

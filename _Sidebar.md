@@ -2,6 +2,7 @@
 
 - [Home](Home)
 - [Architecture and Quota Design](Architecture-and-Quota-Design)
+- [UI and Data Contracts](UI-and-Data-Contracts)
 - [Security and Edge Hardening](Security-and-Edge-Hardening)
 - [Canadian Service Catalog](Canadian-Service-Catalog)
 - [Implementation Roadmap and Runbook](Implementation-Roadmap-and-Runbook)
