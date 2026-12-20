@@ -673,3 +673,9 @@ All `39` R2 object keys and RFC 9111 `Cache-Control` headers remain unchanged. T
 - Incidents in `/v1/status.json` and `/v1/incidents.json` include `source: "platform_probe" | "vendor_advisory"` and `ai_analysis` (`{ summary, likely_layer, canadian_smb_impact, mitigations, model, analyzed_at, source_hash } | null`).
 - Services expose `has_vendor_advisory_feed: boolean` and `active_advisories_count: number` (internal `advisory_config` is strictly stripped).
 - `/v1/breaches.json` emits `{ schema_version: 4, generated_at, attribution_notice, sources[], counts, breaches[] }` with mandatory CC BY 4.0 attribution hyperlink to `https://haveibeenpwned.com`.
+
+### Dedicated `/breaches/` Page & 8-Source Expansion (2026-12-20)
+
+- Moved breaches & cyber advisories to dedicated pure-static page `https://eyeeh.titanhold.ca/breaches/` (`site/breaches/index.html` + `site/assets/js/breaches.js?v=5`), linked from shared header nav on both `/` and `/breaches/`.
+- Expanded `/v1/breaches.json` from 3 to **8 live-verified sources** (`cccs_alerts`, `oipc_ab`, `hibp_ca`, `ransomware_live`, `databreaches`, `bleepingcomputer`, `therecord`, `cisa_kev`) with `verification` (`confirmed_breach` | `ransomware_claim` | `regulator_notice` | `cyber_advisory` | `exploited_cve`) and `is_canadian` flags (D1 migration `0004_breach_sources.sql`).
+- Syncs up to `4` due feeds/tick at `:00`–`:05` UTC (oldest-synced first) to remain well inside the Workers Free subrequest limit.
